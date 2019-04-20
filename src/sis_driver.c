@@ -76,6 +76,7 @@
 #include "config.h"
 #endif
 
+#include <unistd.h>
 #include "sis.h"
 
 #if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 6
