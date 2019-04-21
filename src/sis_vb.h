@@ -40,6 +40,7 @@ void SISSense30x(ScrnInfoPtr pScrn, Bool quiet);
 void SISSenseChrontel(ScrnInfoPtr pScrn, Bool quiet);
 void SiSSetupPseudoPanel(ScrnInfoPtr pScrn);
 void SiSPostSetModeTVParms(ScrnInfoPtr pScrn);
+unsigned int SiS_DetectVGA1(ScrnInfoPtr pScrn);
 
 extern Bool   SISDetermineLCDACap(ScrnInfoPtr pScrn);
 extern void   SISSaveDetectedDevices(ScrnInfoPtr pScrn);

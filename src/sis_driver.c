@@ -10665,12 +10665,9 @@ SISLeaveVT(ScrnInfoPtr pScrn)
 {
     SISPtr pSiS = SISPTR(pScrn);
 #ifdef SISDRI
-    ScreenPtr pScreen;
-
     if(pSiS->directRenderingEnabled) {
-       pScreen = xf86ScreenToScrn(pScrn);
 /* Mark for 3D full-screen bug */
-/*   DRILock(pScreen, 0); */
+/*   DRILock(pScrn->pScreen, 0); */
     }
 #endif
 
@@ -10950,6 +10947,9 @@ SiS_GetSetBIOSScratch(ScrnInfoPtr pScrn, UShort offset, UChar value)
     UChar ret = 0;
 #ifdef SIS_USE_BIOS_SCRATCH
     UChar *base;
+#ifdef XSERVER_LIBPCIACCESS
+    void *addr = NULL;
+#endif
 #endif
 
     /* For some reasons (like detecting the current display mode),
@@ -10978,7 +10978,8 @@ SiS_GetSetBIOSScratch(ScrnInfoPtr pScrn, UShort offset, UChar value)
 #ifndef XSERVER_LIBPCIACCESS
        base = xf86MapVidMem(pScrn->scrnIndex, VIDMEM_MMIO, 0, 0x2000);
 #else
-       (void) pci_device_map_legacy(SISPTR(pScrn)->PciInfo, 0, 0x2000, 1, &base); // HA HA HA MAGIC NUMBER
+       (void) pci_device_map_legacy(SISPTR(pScrn)->PciInfo, 0, 0x2000, 1, &addr); // HA HA HA MAGIC NUMBER
+       base = addr;
 #endif
 
        if(!base) {
@@ -11259,57 +11260,6 @@ SISHotkeySwitchCRT1Status(ScrnInfoPtr pScrn, int onoff)
  
  return TRUE;
 }
-/**************************************************************************/
-static Bool
-SISHotkeySwitchMode(ScrnInfoPtr pScrn, Bool adjust)
-{
-   pointer hkeymode;
-   SISPtr pSiS = SISPTR(pScrn);
-   ScreenPtr pScreen = screenInfo.screens[pScrn->scrnIndex];
-   int dotClock;
-   int dotclock=65146;
-   int hdisplay=1024;
-
-   if(!VidModeGetCurrentModeline(pScrn->scrnIndex,&hkeymode,&dotClock))
-   return FALSE;
-          
-   if(!VidModeGetFirstModeline(pScrn->scrnIndex,&hkeymode,&dotClock))
-   return FALSE;
-  
-   do{   /* dotclock and hdisplay must given by parameters of 1024*768 */
-       if((VidModeGetDotClock(pScrn->scrnIndex,dotclock)==dotClock)&&(VidModeGetModeValue(hkeymode,0)==hdisplay)) 
-       {
-             pScrn->virtualX = 1024;
-	     pScrn->virtualY = 768;
-	    /* pSiS->scrnPitch = 4096;
-	     pSiS->scrnOffset = 4096;*/
-	     pScrn->zoomLocked=0;/* try for xf86ZoomViewport.*/
-	     pScrn->display->virtualX = 1024;
-	     pScrn->display->virtualY = 768;   
-	    /* xf86RandRSetNewVirtualAndDimensions(pScreen,1024,768,0,0,0);*/  
-	     if(!VidModeSwitchMode(pScrn->scrnIndex,hkeymode))
-             { 
-	            return FALSE;
-	     }	
-            /* xf86ZoomViewport(pScrn,1);*/	     
-       }
-   
-   } while(VidModeGetNextModeline(pScrn->scrnIndex,&hkeymode,&dotClock));   
-
-   xf86DrvMsg(0,X_INFO,"[Layout]:(display)scrnPitch=%d,(data)scrnOffset=%d.\n",pSiS->scrnPitch,pSiS->scrnOffset);
-   
-   xf86DrvMsg(0,X_INFO,"[Layout]:displayWidth=%d,displayHeight=%d.\n",pSiS->CurrentLayout.displayWidth,pSiS->CurrentLayout.displayHeight); 
-  
-   
-               xf86ZoomViewport(pScreen,1);
-
-	       SISAdjustFrame(pScrn,0,0);
-
-   
-   return TRUE;
-}
-
-
 /**************************************************************************/
 static Bool
 SISPMEvent(ScrnInfoPtr pScrn, pmEvent event, Bool undo)
