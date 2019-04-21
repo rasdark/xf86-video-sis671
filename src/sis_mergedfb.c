@@ -330,9 +330,7 @@ SiSCopyModeNLink(ScrnInfoPtr pScrn, DisplayModePtr dest,
 
     /* Generate a mode name */
     sprintf(namebuffer, "%dx%d", mode->HDisplay, mode->VDisplay);
-    if((mode->name = malloc(strlen(namebuffer) + 1))) {
-       strcpy(mode->name, namebuffer);
-    }
+    mode->name = strdup(namebuffer);
 
     if(!quiet) {
        Bool printname1 = TRUE, printname2 = TRUE;
