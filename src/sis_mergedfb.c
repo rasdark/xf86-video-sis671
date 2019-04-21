@@ -1522,7 +1522,14 @@ SISMFBPointerMoved(int scrnIndex, int x, int y)
        if(doit) {
 	  UpdateCurrentTime();
 	  sigstate = xf86BlockSIGIO();
-	  miPointerAbsoluteCursor(x, y, currentTime.milliseconds);
+	  {
+	     double dx = x, dy = y;
+	     int nevents = 0;
+
+	     /* events is only used for relative motion */
+	     miPointerSetPosition(inputInfo.pointer, Absolute, &dx, &dy,
+				  &nevents, NULL);
+	  }
 	  xf86UnblockSIGIO(sigstate);
 	  return;
        }
