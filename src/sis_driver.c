@@ -76,6 +76,8 @@
 #include "config.h"
 #endif
 
+#include <unistd.h>
+#include <sys/ioctl.h>
 #include "sis.h"
 
 #if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 6
@@ -118,6 +120,9 @@
 #ifdef SISDRI
 #include "dri.h"
 #endif
+
+/* Not from <sys/io.h>, whose inb() etc. conflict with compiler.h */
+extern int ioperm(unsigned long from, unsigned long num, int turn_on);
 
 /* Globals (yes, these ARE really required to be global) */
 
@@ -736,7 +741,7 @@ SISFreeRec(ScrnInfoPtr pScrn)
 	        if(pScrn->currentMode->Private)
 	 	   free(pScrn->currentMode->Private);
 	 	if(pScrn->currentMode->name)
-	 	   free(pScrn->currentMode->name);
+	 	   free((void *)pScrn->currentMode->name);
 	        free(pScrn->currentMode);
 	        pScrn->currentMode = p;
 	     } while(pScrn->currentMode != pScrn->modes);
@@ -2825,11 +2830,9 @@ SiSDuplicateMode(DisplayModePtr source)
 	  memcpy(dest, source, sizeof(DisplayModeRec));
 	  dest->name = NULL;
 	  dest->next = dest->prev = NULL;
-	  if(!(dest->name = malloc(strlen(source->name) + 1))) {
+	  if(!(dest->name = strdup(source->name))) {
 	     free(dest);
 	     dest = NULL;
-	  } else {
-	     strcpy(dest->name, source->name);
 	  }
        }
     }
@@ -9739,7 +9742,8 @@ SISScreenInit(ScreenPtr pScreen, int argc, char **argv)
 	     case 24: refreshArea = SISRefreshArea24; break;
 	     case 32: refreshArea = SISRefreshArea32; break;
 	  }
-#if XF86_VERSION_CURRENT >= XF86_VERSION_NUMERIC(4,3,0,0,0)
+/* xf86DisableRandR() was removed in video ABI 24 (xserver 1.20) */
+#if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 24
 	  xf86DisableRandR();
 	  xf86DrvMsg(pScrn->scrnIndex, X_INFO,
 		"Driver rotation enabled, disabling RandR\n");
@@ -9751,7 +9755,8 @@ SISScreenInit(ScreenPtr pScreen, int argc, char **argv)
 	     case 32:
 		pScrn->PointerMoved = SISPointerMoved;
 		refreshArea = SISRefreshAreaReflect;
-#if XF86_VERSION_CURRENT >= XF86_VERSION_NUMERIC(4,3,0,0,0)
+/* xf86DisableRandR() was removed in video ABI 24 (xserver 1.20) */
+#if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 24
 		xf86DisableRandR();
 		xf86DrvMsg(pScrn->scrnIndex, X_INFO,
 			"Driver reflection enabled, disabling RandR\n");
@@ -9869,7 +9874,8 @@ SISScreenInit(ScreenPtr pScreen, int argc, char **argv)
        pSiS->Rotate = 0;
        pSiS->Reflect = 0;
        pSiS->ShadowFB = FALSE;
-#if XF86_VERSION_CURRENT >= XF86_VERSION_NUMERIC(4,3,0,0,0)
+/* xf86DisableRandR() was removed in video ABI 24 (xserver 1.20) */
+#if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 24
        if(pSiS->CRT1XOffs || pSiS->CRT1YOffs || pSiS->CRT2XOffs || pSiS->CRT2YOffs) {
 	  xf86DisableRandR();
 	  xf86DrvMsg(pScrn->scrnIndex, X_INFO,
@@ -10177,12 +10183,12 @@ SiS_CheckModeCRT2(ScrnInfoPtr pScrn, DisplayModePtr mode, unsigned int VBFlags,
       if( ((mode->HDisplay <= pSiS->LCDwidth) &&
            (mode->VDisplay <= pSiS->LCDheight)) ||
 	  ((pSiS->SiS_Pr->SiS_CustomT == CUT_PANEL848) &&
-	   (((mode->HDisplay == 1360) && (mode->HDisplay == 768)) ||
-	    ((mode->HDisplay == 1024) && (mode->HDisplay == 768)) ||
-	    ((mode->HDisplay ==  800) && (mode->HDisplay == 600)))) ||
+	   (((mode->HDisplay == 1360) && (mode->VDisplay == 768)) ||
+	    ((mode->HDisplay == 1024) && (mode->VDisplay == 768)) ||
+	    ((mode->HDisplay ==  800) && (mode->VDisplay == 600)))) ||
 	  ((pSiS->SiS_Pr->SiS_CustomT == CUT_PANEL856) &&
-	   (((mode->HDisplay == 1024) && (mode->HDisplay == 768)) ||
-	    ((mode->HDisplay ==  800) && (mode->HDisplay == 600)))) ||
+	   (((mode->HDisplay == 1024) && (mode->VDisplay == 768)) ||
+	    ((mode->HDisplay ==  800) && (mode->VDisplay == 600)))) ||
 	   ((pSiS->EnablePanel_1366x768)&&(pSiS->LCDwidth==1366)&&(mode->HDisplay==1368))) {/*let 1366x768 mode valid. Ivans@090109*/
 
 	 ModeIndex = SiS_GetModeID_LCD(pSiS->VGAEngine, VBFlags, mode->HDisplay, mode->VDisplay, i,
@@ -10666,12 +10672,9 @@ SISLeaveVT(ScrnInfoPtr pScrn)
 {
     SISPtr pSiS = SISPTR(pScrn);
 #ifdef SISDRI
-    ScreenPtr pScreen;
-
     if(pSiS->directRenderingEnabled) {
-       pScreen = xf86ScreenToScrn(pScrn);
 /* Mark for 3D full-screen bug */
-/*   DRILock(pScreen, 0); */
+/*   DRILock(pScrn->pScreen, 0); */
     }
 #endif
 
@@ -10951,6 +10954,9 @@ SiS_GetSetBIOSScratch(ScrnInfoPtr pScrn, UShort offset, UChar value)
     UChar ret = 0;
 #ifdef SIS_USE_BIOS_SCRATCH
     UChar *base;
+#ifdef XSERVER_LIBPCIACCESS
+    void *addr = NULL;
+#endif
 #endif
 
     /* For some reasons (like detecting the current display mode),
@@ -10979,7 +10985,8 @@ SiS_GetSetBIOSScratch(ScrnInfoPtr pScrn, UShort offset, UChar value)
 #ifndef XSERVER_LIBPCIACCESS
        base = xf86MapVidMem(pScrn->scrnIndex, VIDMEM_MMIO, 0, 0x2000);
 #else
-       (void) pci_device_map_legacy(SISPTR(pScrn)->PciInfo, 0, 0x2000, 1, &base); // HA HA HA MAGIC NUMBER
+       (void) pci_device_map_legacy(SISPTR(pScrn)->PciInfo, 0, 0x2000, 1, &addr); // HA HA HA MAGIC NUMBER
+       base = addr;
 #endif
 
        if(!base) {
@@ -11260,57 +11267,6 @@ SISHotkeySwitchCRT1Status(ScrnInfoPtr pScrn, int onoff)
  
  return TRUE;
 }
-/**************************************************************************/
-static Bool
-SISHotkeySwitchMode(ScrnInfoPtr pScrn, Bool adjust)
-{
-   pointer hkeymode;
-   SISPtr pSiS = SISPTR(pScrn);
-   ScreenPtr pScreen = screenInfo.screens[pScrn->scrnIndex];
-   int dotClock;
-   int dotclock=65146;
-   int hdisplay=1024;
-
-   if(!VidModeGetCurrentModeline(pScrn->scrnIndex,&hkeymode,&dotClock))
-   return FALSE;
-          
-   if(!VidModeGetFirstModeline(pScrn->scrnIndex,&hkeymode,&dotClock))
-   return FALSE;
-  
-   do{   /* dotclock and hdisplay must given by parameters of 1024*768 */
-       if((VidModeGetDotClock(pScrn->scrnIndex,dotclock)==dotClock)&&(VidModeGetModeValue(hkeymode,0)==hdisplay)) 
-       {
-             pScrn->virtualX = 1024;
-	     pScrn->virtualY = 768;
-	    /* pSiS->scrnPitch = 4096;
-	     pSiS->scrnOffset = 4096;*/
-	     pScrn->zoomLocked=0;/* try for xf86ZoomViewport.*/
-	     pScrn->display->virtualX = 1024;
-	     pScrn->display->virtualY = 768;   
-	    /* xf86RandRSetNewVirtualAndDimensions(pScreen,1024,768,0,0,0);*/  
-	     if(!VidModeSwitchMode(pScrn->scrnIndex,hkeymode))
-             { 
-	            return FALSE;
-	     }	
-            /* xf86ZoomViewport(pScrn,1);*/	     
-       }
-   
-   } while(VidModeGetNextModeline(pScrn->scrnIndex,&hkeymode,&dotClock));   
-
-   xf86DrvMsg(0,X_INFO,"[Layout]:(display)scrnPitch=%d,(data)scrnOffset=%d.\n",pSiS->scrnPitch,pSiS->scrnOffset);
-   
-   xf86DrvMsg(0,X_INFO,"[Layout]:displayWidth=%d,displayHeight=%d.\n",pSiS->CurrentLayout.displayWidth,pSiS->CurrentLayout.displayHeight); 
-  
-   
-               xf86ZoomViewport(pScreen,1);
-
-	       SISAdjustFrame(pScrn,0,0);
-
-   
-   return TRUE;
-}
-
-
 /**************************************************************************/
 static Bool
 SISPMEvent(ScrnInfoPtr pScrn, pmEvent event, Bool undo)

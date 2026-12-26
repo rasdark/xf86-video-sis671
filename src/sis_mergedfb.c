@@ -330,9 +330,7 @@ SiSCopyModeNLink(ScrnInfoPtr pScrn, DisplayModePtr dest,
 
     /* Generate a mode name */
     sprintf(namebuffer, "%dx%d", mode->HDisplay, mode->VDisplay);
-    if((mode->name = malloc(strlen(namebuffer) + 1))) {
-       strcpy(mode->name, namebuffer);
-    }
+    mode->name = strdup(namebuffer);
 
     if(!quiet) {
        Bool printname1 = TRUE, printname2 = TRUE;
@@ -1524,7 +1522,14 @@ SISMFBPointerMoved(int scrnIndex, int x, int y)
        if(doit) {
 	  UpdateCurrentTime();
 	  sigstate = xf86BlockSIGIO();
-	  miPointerAbsoluteCursor(x, y, currentTime.milliseconds);
+	  {
+	     double dx = x, dy = y;
+	     int nevents = 0;
+
+	     /* events is only used for relative motion */
+	     miPointerSetPosition(inputInfo.pointer, Absolute, &dx, &dy,
+				  &nevents, NULL);
+	  }
 	  xf86UnblockSIGIO(sigstate);
 	  return;
        }

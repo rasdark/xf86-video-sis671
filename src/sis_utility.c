@@ -42,6 +42,7 @@
 #include "dixstruct.h"
 
 #include "sis_videostr.h"
+#include "sis_vb.h"
 
 #ifdef TWDEBUG
 #define SIS_NEED_orSISIDXREG
@@ -974,7 +975,7 @@ unsigned int SISVGADetected(ScrnInfoPtr pScrn)
  ***********************************/
 
 static void
-sisutil_prepare_string(xSiSCtrlCommandReply *sdcbuf, char *mystring)
+sisutil_prepare_string(xSiSCtrlCommandReply *sdcbuf, const char *mystring)
 {
    int slen = 0;
    sdcbuf->sdc_buffer[0] = 0;
