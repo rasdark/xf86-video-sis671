@@ -77,6 +77,7 @@
 #endif
 
 #include <unistd.h>
+#include <sys/ioctl.h>
 #include "sis.h"
 
 #if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 6
@@ -119,6 +120,9 @@
 #ifdef SISDRI
 #include "dri.h"
 #endif
+
+/* Not from <sys/io.h>, whose inb() etc. conflict with compiler.h */
+extern int ioperm(unsigned long from, unsigned long num, int turn_on);
 
 /* Globals (yes, these ARE really required to be global) */
 
@@ -9738,7 +9742,8 @@ SISScreenInit(ScreenPtr pScreen, int argc, char **argv)
 	     case 24: refreshArea = SISRefreshArea24; break;
 	     case 32: refreshArea = SISRefreshArea32; break;
 	  }
-#if XF86_VERSION_CURRENT >= XF86_VERSION_NUMERIC(4,3,0,0,0)
+/* xf86DisableRandR() was removed in video ABI 24 (xserver 1.20) */
+#if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 24
 	  xf86DisableRandR();
 	  xf86DrvMsg(pScrn->scrnIndex, X_INFO,
 		"Driver rotation enabled, disabling RandR\n");
@@ -9750,7 +9755,8 @@ SISScreenInit(ScreenPtr pScreen, int argc, char **argv)
 	     case 32:
 		pScrn->PointerMoved = SISPointerMoved;
 		refreshArea = SISRefreshAreaReflect;
-#if XF86_VERSION_CURRENT >= XF86_VERSION_NUMERIC(4,3,0,0,0)
+/* xf86DisableRandR() was removed in video ABI 24 (xserver 1.20) */
+#if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 24
 		xf86DisableRandR();
 		xf86DrvMsg(pScrn->scrnIndex, X_INFO,
 			"Driver reflection enabled, disabling RandR\n");
@@ -9868,7 +9874,8 @@ SISScreenInit(ScreenPtr pScreen, int argc, char **argv)
        pSiS->Rotate = 0;
        pSiS->Reflect = 0;
        pSiS->ShadowFB = FALSE;
-#if XF86_VERSION_CURRENT >= XF86_VERSION_NUMERIC(4,3,0,0,0)
+/* xf86DisableRandR() was removed in video ABI 24 (xserver 1.20) */
+#if GET_ABI_MAJOR(ABI_VIDEODRV_VERSION) < 24
        if(pSiS->CRT1XOffs || pSiS->CRT1YOffs || pSiS->CRT2XOffs || pSiS->CRT2YOffs) {
 	  xf86DisableRandR();
 	  xf86DrvMsg(pScrn->scrnIndex, X_INFO,
